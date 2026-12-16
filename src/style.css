@@ -1,5 +1,5 @@
 :root {
-  /* Layout: a partial globe fills the screen; a translucent timeline band holds the lower part; details slide in from the right. */
+  /* Layout: a solid header bar on top; a partial globe fills the rest of the screen; a translucent timeline band holds the lower part; details open on the right, below the header. */
   --night: #070b1f;
   --surface: #0e1638;
   --surface-2: #17214b;
@@ -26,19 +26,21 @@ button, input, select { font: inherit; color: inherit; }
 
 #globe { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
-/* Header */
-.top { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px 20px 0; pointer-events: none; z-index: 5; }
-.top > * { pointer-events: auto; }
-.brand h1 { font-family: var(--font-d); font-weight: 500; font-size: 32px; line-height: 1; margin: 0; text-wrap: balance; text-shadow: 0 2px 14px rgba(3, 5, 16, 0.85); }
-.brand-ar { font-family: var(--font-ar); font-size: 19px; color: var(--gold); margin: 4px 0 0; text-align: left; text-shadow: 0 2px 10px rgba(3, 5, 16, 0.85); }
-.brand-sub { margin: 2px 0 0; color: var(--ink-2); font-size: 15px; text-shadow: 0 1px 8px rgba(3, 5, 16, 0.9); }
-.tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+/* Header: a solid bar across the top, so map labels never run under the title or the tools.
+   Its height is copied into --top-h by the globe layout, and the details panel opens below it. */
+.top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; padding: 11px 20px 12px; background: #080c22; border-bottom: 1px solid var(--rule-2); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+.brand { min-width: 0; }
+.brand-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.brand h1 { font-family: var(--font-d); font-weight: 500; font-size: 27px; line-height: 1.1; letter-spacing: -0.01em; margin: 0; }
+.brand-ar { font-family: var(--font-ar); font-size: 19px; line-height: 1.1; color: var(--gold); margin: 0; }
+.brand-sub { margin: 3px 0 0; color: var(--ink-3); font-size: 14.5px; }
+.tools { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 .btn { background: rgba(14, 22, 56, 0.82); border: 1px solid var(--rule-2); border-radius: 8px; padding: 7px 12px; color: var(--ink); cursor: pointer; font-size: 15px; line-height: 1.2; }
 .btn:hover { border-color: var(--gold); }
 .btn.icon { width: 34px; height: 34px; padding: 0; font-size: 20px; line-height: 1; display: inline-grid; place-items: center; }
 select { background: rgba(14, 22, 56, 0.82); border: 1px solid var(--rule-2); border-radius: 8px; padding: 7px 10px; font-size: 15px; max-width: 220px; }
 .search { position: relative; }
-.search input { width: 300px; background: rgba(14, 22, 56, 0.86); border: 1px solid var(--rule-2); border-radius: 8px; padding: 7px 12px; font-size: 15px; }
+.search input { width: 300px; background: rgba(14, 22, 56, 0.86) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239096b2' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E") no-repeat 10px 50%; border: 1px solid var(--rule-2); border-radius: 8px; padding: 7px 12px 7px 33px; font-size: 15px; }
 .search input::placeholder { color: var(--ink-3); }
 .results { position: absolute; top: calc(100% + 6px); right: 0; width: 360px; max-height: 60vh; overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--rule-2); border-radius: 10px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); z-index: 30; }
 .results li { padding: 7px 10px; border-radius: 6px; cursor: pointer; display: grid; gap: 1px; }
@@ -46,11 +48,14 @@ select { background: rgba(14, 22, 56, 0.82); border: 1px solid var(--rule-2); bo
 .results .r-name { font-weight: 500; }
 .results .r-meta { color: var(--ink-3); font-size: 13.5px; }
 
-/* Map captions */
-.maphint { position: fixed; left: 20px; margin: 0; z-index: 4; text-shadow: 0 1px 10px rgba(3, 5, 16, 0.95); pointer-events: none; color: var(--ink-2); font-size: 14.5px; max-width: 52ch; }
-.mapcap { margin: 8px 0 0; font-family: var(--font-d); font-style: italic; font-size: 17px; color: var(--gold-2); max-width: 40ch; text-shadow: 0 1px 10px rgba(3, 5, 16, 0.95); }
-.mapcap:empty { display: none; }
-body.panel-open .top { right: var(--panel-w); }
+/* Map caption: one backed box at the foot of the map, showing the hint when nothing is selected
+   and the caption for the selection otherwise. The globe keeps its labels and routes clear of it. */
+.mapnote { position: fixed; left: 20px; z-index: 4; pointer-events: none; }
+.mapnote p { margin: 0; width: fit-content; max-width: 52ch; padding: 6px 11px; background: rgba(8, 12, 34, 0.84); border: 1px solid var(--rule-2); border-radius: 8px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.maphint { color: var(--ink-2); font-size: 14.5px; line-height: 1.4; }
+.mapcap { font-family: var(--font-d); font-style: italic; font-size: 16.5px; line-height: 1.35; color: var(--gold-2); }
+.mapnote .mapcap { max-width: 72ch; }
+.mapcap:empty, .maphint[hidden] { display: none; }
 
 /* Timeline band */
 .band { position: fixed; left: 0; right: 0; bottom: 0; height: var(--band-h); display: flex; flex-direction: column; z-index: 3;
@@ -136,7 +141,7 @@ body.panel-open .top { right: var(--panel-w); }
 .ov-win { fill: rgba(220, 179, 92, 0.12); stroke: var(--gold); stroke-width: 1.2; cursor: grab; }
 
 /* Panel */
-.panel { position: fixed; top: 0; right: 0; bottom: 0; width: var(--panel-w); background: #0d1432; border-left: 1px solid var(--rule-2); z-index: 10; overflow-y: auto; overscroll-behavior: contain; box-shadow: -24px 0 50px rgba(0, 0, 0, 0.45); }
+.panel { position: fixed; top: var(--top-h, 72px); right: 0; bottom: 0; width: var(--panel-w); background: #0d1432; border-left: 1px solid var(--rule-2); z-index: 10; overflow-y: auto; overscroll-behavior: contain; box-shadow: -24px 0 50px rgba(0, 0, 0, 0.45); }
 .panel[hidden] { display: none; }
 .panel .close { position: sticky; top: 12px; float: right; margin: 12px 12px 0 0; z-index: 2; }
 .panel-body { padding: 22px 26px 40px; }
@@ -203,23 +208,30 @@ body.panel-open .top { right: var(--panel-w); }
 .noscript { position: fixed; inset: auto 20px 20px; color: var(--ink); }
 
 @media (max-width: 1100px) {
-  .search input { width: 220px; }
+  .search input { width: 250px; }
+  select { max-width: 180px; }
   .brand-sub { display: none; }
+}
+/* Below this width the tools take their own row under the title */
+@media (max-width: 940px) {
+  .tools { width: 100%; margin-left: 0; }
+  .search { flex: 1; min-width: 0; }
+  .search input { width: 100%; }
 }
 @media (max-width: 760px) {
   :root { --band-h: 54%; }
-  .top { flex-direction: column; gap: 8px; padding: 10px 12px 0; }
-  .brand h1 { font-size: 24px; }
-  .brand-ar { font-size: 16px; margin-top: 2px; }
-  .tools { width: 100%; justify-content: flex-start; flex-wrap: nowrap; }
-  .search { flex: 1; min-width: 0; }
-  .search input { width: 100%; }
+  .top { gap: 7px; padding: 8px 12px 10px; }
+  .brand h1 { font-size: 23px; }
+  .brand-ar { font-size: 16px; }
   .results { width: calc(100vw - 24px); left: 0; right: auto; }
   select { max-width: 120px; }
   #browseBtn, #aboutBtn { padding: 7px 9px; }
-  .maphint { left: 12px; right: 12px; font-size: 13.5px; }
-  .mapcap { font-size: 15px; margin-top: 4px; }
-  body.panel-open .top { right: 0; }
+  .mapnote { left: 12px; }
+  .maphint { font-size: 13.5px; }
+  .hint-more { display: none; }
+  /* the details sheet already names the selection, and the map above it is too short to spare a caption:
+     keep it for screen readers only */
+  .mapnote .mapcap { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .lanelabels { width: 98px; }
   .lane-label { left: 8px; right: 6px; font-size: 12.5px; gap: 5px; }
   .lane-label .full { display: none; }
@@ -229,6 +241,12 @@ body.panel-open .top { right: var(--panel-w); }
   .panel h2 { font-size: 25px; }
   .browse-cols { grid-template-columns: 1fr; }
   .modal-card { padding: 22px 18px; }
+}
+@media (max-width: 400px) {
+  .tools { gap: 6px; }
+  select { max-width: 108px; padding: 7px 6px; }
+  #browseBtn, #aboutBtn { padding: 7px 8px; }
+  .search input { padding: 7px 6px 7px 30px; background-position: 9px 50%; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
