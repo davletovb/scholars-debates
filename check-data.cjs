@@ -39,7 +39,8 @@ for (const d of DEBATES) {
     for (const w of t.who) { if (!fig.has(w)) errs.push(d.id + " thread who " + w); else { const F = fig.get(w); if (t.y < F.b + 8 || t.y > F.d + 1) warn.push(`${d.id}: ${w} (${F.b}-${F.d}) at ${t.y}`); } }
     for (const a of t.at) if (!PLACES[a]) errs.push(d.id + " thread place " + a);
   }
-  const ys = d.thread.map(t => t.y); for (let i = 1; i < ys.length; i++) if (ys[i] < ys[i - 1]) errs.push(d.id + " thread order");
+  // years rise strictly: a year names its entry in source keys and in links to a story moment (#debate/year)
+  const ys = d.thread.map(t => t.y); for (let i = 1; i < ys.length; i++) if (ys[i] <= ys[i - 1]) errs.push(`${d.id} thread: ${ys[i]} after ${ys[i - 1]}; years must rise and be unique within a debate`);
   for (const [s, e] of d.phases) if (!(s < e)) errs.push(d.id + " phase");
 }
 for (const e of EVENTS) {

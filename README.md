@@ -10,9 +10,10 @@ Open `dist/index.html` in a browser. It is a single self-contained page that loa
 
 - **Scholars** appear as stars in their main discipline lane, placed at the middle of their life.
 - **Debates** appear as bars at the top spanning their most active years, with faint threads joining each debate to its participants.
+- **Debate stories**: select **Follow the debate** in a debate's panel to step through its dated moments. The globe flies to each place and the timeline marks each year. Use Previous and Next, the arrow keys, or Play.
 - **Events** appear as diamonds under the year axis.
 - **Search and filters** find scholars, debates, events and places; click a lane name to filter by discipline, or use the region menu to filter by region.
-- **Direct links** work for every scholar, debate and event, such as `index.html#ghazali` or `index.html#created-quran`.
+- **Direct links** work for every scholar, debate and event, such as `index.html#ghazali` or `index.html#created-quran`, and for each moment of a debate's story, such as `index.html#created-quran/834`.
 
 ## Building
 

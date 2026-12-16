@@ -48,6 +48,18 @@
   const yearLabel = (y, c) => `${c ? "c. " : ""}${y}`;
   const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’'‘ʿʾ`]/g, "").toLowerCase();
   const placeName = (id) => PLACES[id][0];
+  const andList = (a) => (a.length < 3 ? a.join(" and ") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+  const momentPlaces = (t) => andList(t.at.map(placeName));
+  // small inline icons for the story controls (static markup)
+  const svgIcon = (d, fill) => `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="${d}" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'}/></svg>`;
+  const ICON = {
+    play: svgIcon("M4.5 2.6v10.8L13 8z", true),
+    pause: svgIcon("M4 2.5h3v11H4zM9 2.5h3v11H9z", true),
+    replay: svgIcon("M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.8h2.8"),
+    prev: svgIcon("M10 3 5 8l5 5"),
+    next: svgIcon("M6 3l5 5-5 5"),
+    back: svgIcon("M13 8H3.5M7.5 4 3.5 8l4 4")
+  };
 
   // ---------------------------------------------------------------- state
   const state = { sel: null, laneFilter: null, region: "" };
@@ -196,9 +208,10 @@
       const o = overlay;
       const prog = anim ? 0 : reduceMotion ? 1 : Math.min(1, (now - (o.t0 || now)) / 1100);
       // routes
-      const segs = o.arcs.length;
-      if (segs && prog > 0) {
-        const shown = prog * segs;
+      // in a debate story the legs already walked stay drawn, and only the newest leg animates in
+      const segs = o.arcs.length, done = Math.min(o.done || 0, segs);
+      const shown = done + prog * (segs - done);
+      if (segs && shown > 0) {
         for (let i = 0; i < segs; i++) {
           const f = Math.max(0, Math.min(1, shown - i));
           if (f <= 0) break;
@@ -213,29 +226,51 @@
         }
       }
       // stops: markers first, so labels can avoid them
+      // in a debate story a stop is "cur" (this moment), "past" or "future"; elsewhere it has no state
       const placed = reserved();
-      for (const s of o.stops) { if (!visible([s.lon, s.lat], center)) continue; const p = proj([s.lon, s.lat]); placed.push([p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10]); }
-      const own = (p) => (b) => Math.abs((b[0] + b[2]) / 2 - p[0]) < 0.5 && Math.abs((b[1] + b[3]) / 2 - p[1]) < 0.5;
+      const shownStops = o.stops.filter((s) => s.state !== "future").sort((a, b) => (b.state === "cur") - (a.state === "cur"));
       for (const s of o.stops) {
+        if (s.state !== "future" || !visible([s.lon, s.lat], center)) continue;
+        const p = proj([s.lon, s.lat]);
+        ctx.beginPath(); ctx.arc(p[0], p[1], 3.5, 0, 2 * Math.PI); ctx.fillStyle = "rgba(11,20,54,0.85)"; ctx.fill();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(233,196,111,0.5)"; ctx.stroke();
+      }
+      for (const s of shownStops) { if (!visible([s.lon, s.lat], center)) continue; const p = proj([s.lon, s.lat]); placed.push([p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10]); }
+      const own = (p) => (b) => Math.abs((b[0] + b[2]) / 2 - p[0]) < 0.5 && Math.abs((b[1] + b[3]) / 2 - p[1]) < 0.5;
+      const inside = (box) => !(box[0] < 4 || box[2] > frame.free.x1 - 4 || box[1] < frame.free.y0 + 4 || box[3] > frame.free.y1 - 2);
+      for (const s of shownStops) {
         if (!visible([s.lon, s.lat], center)) continue;
         const p = proj([s.lon, s.lat]);
-        ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 2 * Math.PI); ctx.fillStyle = "rgba(233,196,111,0.18)"; ctx.fill();
-        ctx.beginPath(); ctx.arc(p[0], p[1], s.num ? 9 : 6, 0, 2 * Math.PI); ctx.fillStyle = "#0b1436"; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = "#e9c46f"; ctx.stroke();
+        const cur = s.state === "cur";
+        if (cur) {
+          ctx.beginPath(); ctx.arc(p[0], p[1], 17, 0, 2 * Math.PI); ctx.fillStyle = "rgba(233,196,111,0.16)"; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(242,212,142,0.9)"; ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 2 * Math.PI); ctx.fillStyle = "rgba(233,196,111,0.18)"; ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(p[0], p[1], s.num ? 9 : cur ? 8 : 6, 0, 2 * Math.PI); ctx.fillStyle = cur ? "#f2d48e" : "#0b1436"; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = cur ? "#0b1436" : "#e9c46f"; ctx.stroke();
         if (s.num) { ctx.font = "700 11px 'Alegreya Sans', system-ui, sans-serif"; ctx.fillStyle = "#f3ead6"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(s.num, p[0], p[1] + 0.5); }
         // label: try right, then left, then below
-        const w = Math.max(s.label.length * 8, (s.sub || "").length * 6.8) + 6;
+        const w = Math.max(s.label.length * (cur ? 8.6 : 8), (s.sub || "").length * 6.8) + 6;
         const mine = own(p);
         const h = s.sub ? 34 : 18;
         const tries = [[p[0] + 15, p[1] - h / 2, "left"], [p[0] - 15 - w, p[1] - h / 2, "left"], [p[0] - w / 2, p[1] + 14, "left"], [p[0] - w / 2, p[1] - 14 - h, "left"]];
         let spot = null;
+        const clear = (box, among) => !among.some((q) => !mine(q) && !(box[2] < q[0] || box[0] > q[2] || box[3] < q[1] || box[1] > q[3]));
         for (const t of tries) {
           const box = [t[0], t[1], t[0] + w, t[1] + h];
-          if (box[0] < 4 || box[2] > frame.free.x1 - 4 || box[1] < frame.free.y0 + 4) continue;
-          if (!placed.some((b) => !mine(b) && !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) { spot = t; placed.push(box); break; }
+          if (inside(box) && clear(box, placed)) { spot = t; placed.push(box); break; }
+        }
+        // a story's current stop is always named: if every spot is taken, it may cover another marker
+        if (!spot && cur) {
+          for (const t of tries) {
+            const box = [t[0], t[1], t[0] + w, t[1] + h];
+            if (inside(box) && clear(box, reserved())) { spot = t; placed.push(box); break; }
+          }
         }
         if (!spot) continue;
-        haloText(s.label, spot[0], spot[1] + 9, "700 14.5px 'Alegreya Sans', system-ui, sans-serif", "#fbf3df", "left");
+        haloText(s.label, spot[0], spot[1] + 9, `700 ${cur ? 15.5 : 14.5}px 'Alegreya Sans', system-ui, sans-serif`, s.state === "past" ? "rgba(251,243,223,0.78)" : "#fbf3df", "left");
         if (s.sub) haloText(s.sub, spot[0], spot[1] + 26, "500 12.5px 'Alegreya Sans', system-ui, sans-serif", "#e9c46f", "left");
       }
       return placed;
@@ -310,7 +345,7 @@
       relayout() { layout(); kick(); },
       show(ov) {
         overlay = ov ? Object.assign({ t0: null }, ov) : null;
-        if (ov) flyTo(fit(ov.stops.map((s) => [s.lon, s.lat])));
+        if (ov) flyTo(fit(ov.focus || ov.stops.map((s) => [s.lon, s.lat])));
         else kick();
       },
       focusPlace(id) {
@@ -461,6 +496,7 @@
       }
       svg.append("g").attr("class", "links").attr("aria-hidden", "true");
       svg.append("g").attr("class", "hoverlayer").attr("aria-hidden", "true");
+      svg.append("g").attr("class", "steplayer").attr("aria-hidden", "true");
 
       // figures
       const gFig = svg.append("g").attr("aria-label", "Scholars");
@@ -677,6 +713,31 @@
       idleUpdate();
     }
 
+    // the moment open in a debate story: a line and a tag at its year, and its scholars brought forward
+    let step = null;
+    function drawStep() {
+      const layer = svg.select(".steplayer");
+      layer.selectAll("*").remove();
+      const ag = axis.select(".axis-g");
+      ag.selectAll(".step-tag").remove();
+      svg.selectAll(".fig").classed("step", function () { return !!step && step.who.includes(this.dataset.id); });
+      if (!step) return;
+      const px = x(step.year);
+      layer.append("line").attr("class", "step-line").attr("x1", px).attr("x2", px).attr("y1", 0).attr("y2", height);
+      const w = measure(step.label, "700 12px 'Alegreya Sans'") + 14;
+      const tag = ag.append("g").attr("class", "step-tag").attr("transform", `translate(${px},0)`);
+      tag.append("rect").attr("rx", 4).attr("height", 18).attr("y", 29).attr("x", -w / 2).attr("width", w);
+      tag.append("text").attr("y", 42).attr("text-anchor", "middle").text(step.label);
+    }
+
+    // bring a moment's year to the middle, and its first scholar into view if none of them is
+    function scrollToStep(year, ids) {
+      const ys = ids.map((id) => figPos.get(id)).filter(Boolean).map((p) => p[1]);
+      const st = scroller.scrollTop, ch = scroller.clientHeight;
+      const seen = ys.some((y) => y > st + 24 && y < st + ch - 24);
+      scrollToYear(year, true, ys.length && !seen ? Math.max(0, ys[0] - ch / 2) : undefined);
+    }
+
     // highlighting
     function involved() {
       const s = state.sel;
@@ -730,6 +791,7 @@
         for (const s of f.students) lk.append("path").attr("class", "link-line").attr("d", curve(me, figPos.get(s)));
         drawLife(f, sl);
       }
+      drawStep();
       applyFilters();
     }
 
@@ -915,7 +977,8 @@
       resize() { const yA = yearAt(scroller.scrollLeft + scroller.clientWidth / 2); render(); scroller.scrollLeft = x(yA) - scroller.clientWidth / 2; syncScroll(); idleUpdate(); },
       highlight: applyHighlight,
       filters() { applyFilters(); idleUpdate(); },
-      scrollToFig, scrollToYear,
+      scrollToFig, scrollToYear, scrollToStep,
+      setStep(s) { step = s; drawStep(); },
       snapshot() { return { ppy, sx: scroller.scrollLeft, sy: scroller.scrollTop }; },
       idleUpdate,
       focusEvent(id) { d3.selectAll("#axis .evt").classed("sel", function () { return !!id && this.dataset.id === id; }); }
@@ -1075,6 +1138,14 @@
       header(chips, d.title, d.ar, [term, dates]);
       body.appendChild(el("p", "question", d.question));
       body.appendChild(el("p", "body", d.text));
+      const first = d.thread[0], last = d.thread[d.thread.length - 1];
+      const start = el("div", "story-start");
+      const go = el("button", "btn primary");
+      go.type = "button"; go.dataset.start = "0";
+      go.innerHTML = ICON.play + "<span>Follow the debate</span>";
+      start.appendChild(go);
+      start.appendChild(el("span", "story-start-meta", `${d.thread.length} moments, ${yearLabel(first.y, first.c)} to ${yearLabel(last.y, last.c)}, one place at a time`));
+      body.appendChild(start);
       section("Positions");
       for (const p of d.positions) {
         const box = el("div", "pos");
@@ -1097,9 +1168,13 @@
       }
       section("How the debate unfolded");
       const ol = el("ol", "thread");
-      for (const t of d.thread) {
+      d.thread.forEach((t, j) => {
         const li = el("li");
-        li.appendChild(el("span", "yr", yearLabel(t.y, t.c)));
+        const yr = el("button", "yr", yearLabel(t.y, t.c));
+        yr.type = "button"; yr.dataset.start = String(j);
+        yr.title = "Follow the debate from here";
+        yr.setAttribute("aria-label", `${yearLabel(t.y, t.c)}: follow the debate from here`);
+        li.appendChild(yr);
         const tx = el("div", "tx", t.text);
         const meta = el("span", "meta");
         t.at.forEach((p, i) => { if (i) meta.appendChild(document.createTextNode(", ")); meta.appendChild(link("place", p, placeName(p))); });
@@ -1109,7 +1184,7 @@
         if (own) tx.appendChild(own);
         li.appendChild(tx);
         ol.appendChild(li);
-      }
+      });
       body.appendChild(ol);
       if (d.related.length) { section("Related debates"); const r = el("div", "links"); for (const id of d.related) r.appendChild(link("deb", id, DEB.get(id).title)); body.appendChild(r); }
       sources(SOURCES[`debate:${d.id}`], "Dated entries without a source of their own rest on the sources listed for the scholars named in them.");
@@ -1128,7 +1203,89 @@
       sources(SOURCES[`event:${e.id}`]);
     }
 
+    // ---- debate story: one dated entry at a time. The view is built once per story and
+    // updated in place for each moment, so the controls keep keyboard focus.
+    let sv = null;
+    const ctlBtn = (act, cls, html) => { const b = el("button", cls); b.type = "button"; b.dataset.act = act; b.innerHTML = html; return b; };
+    function storyView(d) {
+      body.textContent = "";
+      const n = d.thread.length;
+      body.appendChild(ctlBtn("overview", "story-back", ICON.back + "<span>Debate overview</span>"));
+      const h = el("h2", "story-deb", d.title); h.id = "panelTitle"; body.appendChild(h);
+      // progress: one segment per moment, for pointer use; the list below gives keyboard access
+      const segs = el("div", "segs"); segs.setAttribute("aria-hidden", "true");
+      d.thread.forEach((t, j) => { const b = el("button", "seg"); b.type = "button"; b.tabIndex = -1; b.dataset.step = String(j); b.title = `${yearLabel(t.y, t.c)}, ${momentPlaces(t)}`; b.appendChild(el("span", "fill")); segs.appendChild(b); });
+      body.appendChild(segs);
+      const meta = el("p", "story-meta"), when = el("span", "when"), count = el("span", "count");
+      meta.append(when, count);
+      const place = el("p", "story-place"), text = el("p", "story-text"), who = el("div", "story-who"), src = el("div", "story-src");
+      const status = el("p", "sr-only"); status.setAttribute("aria-live", "polite");
+      const ctl = el("div", "story-ctl");
+      const prev = ctlBtn("prev", "btn", ICON.prev + "<span>Previous</span>");
+      const play = ctlBtn("play", "btn primary", "");
+      const next = ctlBtn("next", "btn", "<span>Next</span>" + ICON.next);
+      ctl.append(prev, play, next);
+      body.append(meta, place, text, who, src, status, ctl);
+      section("All moments");
+      const ol = el("ol", "story-list");
+      const list = d.thread.map((t, j) => {
+        const li = el("li"), b = el("button", "story-jump"); b.type = "button"; b.dataset.step = String(j);
+        b.append(el("span", "yr", yearLabel(t.y, t.c)), el("span", "pl", momentPlaces(t)), el("span", "ex", t.text));
+        li.appendChild(b); ol.appendChild(li);
+        return b;
+      });
+      body.appendChild(ol);
+      sv = { d, n, segs: [...segs.children], when, count, place, text, who, src, status, prev, play, next, list, i: 0 };
+    }
+    function storyStep(i, playing, ms) {
+      const { d, n } = sv, t = d.thread[i];
+      sv.i = i;
+      sv.segs.forEach((b, j) => { b.classList.toggle("done", j < i); b.classList.toggle("cur", j === i); });
+      sv.when.textContent = `${yearLabel(t.y, t.c)} CE · ${approximateAH(t.y)}`;
+      sv.count.textContent = `${i + 1} of ${n}`;
+      sv.place.textContent = momentPlaces(t);
+      sv.text.textContent = t.text;
+      // each scholar named here, with the position they are associated with in this debate
+      sv.who.textContent = "";
+      for (const id of t.who) {
+        const row = el("div", "story-person");
+        const top = el("p", "story-name");
+        top.appendChild(link("fig", id, FIG.get(id).short));
+        const held = d.positions.filter((p) => p.who.includes(id));
+        if (held.length) { top.appendChild(document.createTextNode(" · ")); top.appendChild(el("span", "story-pos", held.map((p) => p.name).join("; "))); }
+        row.appendChild(top);
+        for (const p of held) row.appendChild(el("p", "story-postext", p.text));
+        sv.who.appendChild(row);
+      }
+      sv.src.textContent = "";
+      const own = tsrc(SOURCES[`thread:${d.id}:${t.y}`]);
+      if (own) sv.src.appendChild(own);
+      sv.list.forEach((b, j) => { if (j === i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+      sv.status.textContent = `${i + 1} of ${n}. ${t.text}`;
+      sv.prev.disabled = i === 0;
+      sv.next.disabled = i === n - 1;
+      if (document.activeElement && document.activeElement.disabled) sv.play.focus();
+      panel.scrollTop = 0;
+      storyPlaying(playing, ms);
+    }
+    function storyPlaying(on, ms) {
+      if (!sv) return;
+      const atEnd = sv.i === sv.n - 1;
+      sv.play.innerHTML = on ? ICON.pause + "<span>Pause</span>" : atEnd ? ICON.replay + "<span>Replay</span>" : ICON.play + "<span>Play</span>";
+      sv.play.setAttribute("aria-label", on ? "Pause" : atEnd ? "Replay the debate from the start" : "Play: move on to each moment in turn");
+      // the current segment fills over the time this moment is shown
+      const seg = sv.segs[sv.i];
+      for (const b of sv.segs) b.classList.remove("run");
+      if (on && !reduceMotion) { seg.style.setProperty("--dwell", ms + "ms"); void seg.offsetWidth; seg.classList.add("run"); }
+    }
+
     body.addEventListener("click", (e) => {
+      const st = e.target.closest("[data-start]");
+      if (st && state.sel && state.sel.kind === "deb") { Story.start(DEB.get(state.sel.id), +st.dataset.start, { focus: true }); return; }
+      const sp = e.target.closest("[data-step]");
+      if (sp) { Story.go(+sp.dataset.step); return; }
+      const ac = e.target.closest("[data-act]");
+      if (ac) { Story.act(ac.dataset.act); return; }
       const b = e.target.closest(".link");
       if (!b) return;
       if (b.dataset.kind === "place") Globe.focusPlace(b.dataset.id);
@@ -1138,6 +1295,7 @@
     return {
       show(sel) {
         const wasHidden = panel.hidden;
+        sv = null;
         if (sel.kind === "fig") figure(FIG.get(sel.id));
         if (sel.kind === "deb") debate(DEB.get(sel.id));
         if (sel.kind === "evt") event(EVT.get(sel.id));
@@ -1146,7 +1304,11 @@
         panel.scrollTop = 0;
         return wasHidden;
       },
-      hide() { panel.hidden = true; document.body.classList.remove("panel-open"); }
+      hide() { panel.hidden = true; document.body.classList.remove("panel-open"); sv = null; },
+      storyView, storyStep, storyPlaying,
+      // after leaving a story, put focus back on the way into it
+      focusStart() { const b = body.querySelector(".story-start [data-start]"); if (b) b.focus(); },
+      storyFocus() { if (sv) (sv.next.disabled ? sv.play : sv.next).focus(); }
     };
   })();
 
@@ -1189,11 +1351,119 @@
     return { stops, arcs: e.id === "hijra" ? arcs : [] };
   }
 
+  // ================================================================ DEBATE STORY
+  // Follow a debate one dated entry at a time: the panel shows the entry, the globe flies to
+  // where it happened, and the timeline marks its year and the scholars named in it.
+  const Story = (() => {
+    let cur = null; // { d, i } while a story is open
+    let playing = false, timer = 0;
+    // how long Play stays on a moment: longer entries get more reading time
+    const dwell = (t) => Math.max(5000, Math.min(11000, 3600 + t.text.length * 34));
+
+    function storyRoute(d, i, animate) {
+      const t = d.thread[i];
+      const here = new Set(t.at), before = new Set(d.thread.slice(0, i).flatMap((u) => u.at));
+      const stops = [], seen = new Set();
+      for (const u of d.thread) for (const id of u.at) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const p = PLACES[id];
+        stops.push({ id, label: p[0], lon: p[2], lat: p[1], state: here.has(id) ? "cur" : before.has(id) ? "past" : "future", sub: here.has(id) ? yearLabel(t.y, t.c) : undefined });
+      }
+      // legs join each moment's first place to the next one's, as on the debate's full route
+      const arcs = [];
+      let done = 0;
+      for (let j = 1; j <= i; j++) {
+        const a = d.thread[j - 1].at[0], b = d.thread[j].at[0];
+        if (a !== b) arcs.push([[PLACES[a][2], PLACES[a][1]], [PLACES[b][2], PLACES[b][1]]]);
+        if (j === i - 1) done = arcs.length;
+      }
+      // frame this moment's places with the previous moment's, so the move between them shows
+      const focusIds = [...new Set([...t.at, ...(i > 0 ? [d.thread[i - 1].at[0]] : [])])];
+      return { stops, arcs, done: animate ? done : arcs.length, focus: focusIds.map((id) => [PLACES[id][2], PLACES[id][1]]) };
+    }
+
+    function show(i) {
+      const d = cur.d;
+      i = Math.max(0, Math.min(d.thread.length - 1, i));
+      const animate = i === cur.i + 1; // draw the new leg only when moving on by one
+      cur.i = i;
+      const t = d.thread[i];
+      history.replaceState(null, "", `#${d.id}/${t.y}`);
+      setCaption(`${momentPlaces(t)}, ${yearLabel(t.y, t.c)}`);
+      Panel.storyStep(i, playing, dwell(t));
+      Globe.relayout();
+      Globe.show(storyRoute(d, i, animate));
+      TL.setStep({ year: t.y, label: yearLabel(t.y, t.c), who: t.who });
+      TL.scrollToStep(t.y, t.who);
+      if (playing) schedule();
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!cur) return;
+        if (cur.i >= cur.d.thread.length - 1) setPlaying(false);
+        else show(cur.i + 1);
+      }, dwell(cur.d.thread[cur.i]));
+    }
+
+    function setPlaying(on) {
+      playing = on;
+      clearTimeout(timer);
+      if (!cur) return;
+      // Play on the last moment starts again from the first
+      if (on && cur.i >= cur.d.thread.length - 1) { show(0); return; }
+      Panel.storyPlaying(on, dwell(cur.d.thread[cur.i]));
+      if (on) schedule();
+    }
+
+    const next = () => { if (cur && cur.i < cur.d.thread.length - 1) show(cur.i + 1); };
+    const prev = () => { if (cur && cur.i > 0) show(cur.i - 1); };
+    // forget the story without touching the panel: the caller is about to show something else
+    function stop() {
+      clearTimeout(timer);
+      playing = false;
+      if (!cur) return;
+      cur = null;
+      TL.setStep(null);
+    }
+    // back to the debate's overview
+    function exit() {
+      if (!cur) return;
+      const d = cur.d;
+      stop();
+      App.select("deb", d.id, { force: true });
+      Panel.focusStart();
+    }
+
+    return {
+      active: () => !!cur,
+      start(d, i, opts = {}) {
+        stop();
+        cur = { d, i: -1 };
+        Panel.storyView(d);
+        show(i);
+        if (opts.focus) Panel.storyFocus();
+      },
+      go(i) { if (cur) show(i); },
+      next, prev, stop, exit,
+      act(a) {
+        if (a === "next") next();
+        else if (a === "prev") prev();
+        else if (a === "play") setPlaying(!playing);
+        else if (a === "overview") exit();
+      },
+      pause() { if (playing) setPlaying(false); }
+    };
+  })();
+
   // ================================================================ APP
   const App = {
     select(kind, id, opts = {}) {
       if (!(kind === "fig" ? FIG.has(id) : kind === "deb" ? DEB.has(id) : EVT.has(id))) return;
       if (state.sel && state.sel.kind === kind && state.sel.id === id && !opts.force) return;
+      Story.stop();
       state.sel = { kind, id };
       if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
       const f = kind === "fig" ? FIG.get(id) : null, d = kind === "deb" ? DEB.get(id) : null, e = kind === "evt" ? EVT.get(id) : null;
@@ -1208,6 +1478,8 @@
       if (f) {
         Globe.show(route(f));
         if (opts.scroll) TL.scrollToFig(f, true);
+      } else if (d && opts.step != null) {
+        Story.start(d, opts.step);
       } else if (d) {
         Globe.show(debateRoute(d));
         if (opts.scroll) TL.scrollToYear(d.start + 60, true, 0);
@@ -1218,6 +1490,7 @@
     },
     clear() {
       if (!state.sel) return;
+      Story.stop();
       state.sel = null;
       history.replaceState(null, "", location.pathname + location.search);
       setCaption("");
@@ -1334,18 +1607,31 @@
     }
     $("#panelClose").addEventListener("click", () => App.clear());
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      const m = [...document.querySelectorAll(".modal")].find((x) => !x.hidden);
-      if (m) close(m); else if (state.sel) App.clear();
+      if (e.key === "Escape") {
+        const m = [...document.querySelectorAll(".modal")].find((x) => !x.hidden);
+        if (m) close(m); else if (Story.active()) Story.exit(); else if (state.sel) App.clear();
+        return;
+      }
+      // in a debate story the arrow keys move between moments, except where they already do something
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && Story.active() && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (e.target.closest && e.target.closest("#scroller, input, select, textarea, .modal")) return;
+        e.preventDefault();
+        if (e.key === "ArrowRight") Story.next(); else Story.prev();
+      }
     });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) Story.pause(); });
   })();
 
   // ---------------------------------------------------------------- routing and boot
   function fromHash() {
-    const id = decodeURIComponent(location.hash.slice(1));
+    // a debate's moment is linked as #debate-id/year
+    const [id, at] = decodeURIComponent(location.hash.slice(1)).split("/");
     if (!id) return false;
     if (FIG.has(id)) App.select("fig", id, { scroll: true, force: true });
-    else if (DEB.has(id)) App.select("deb", id, { scroll: true, force: true });
+    else if (DEB.has(id)) {
+      const i = at ? DEB.get(id).thread.findIndex((t) => String(t.y) === at) : -1;
+      App.select("deb", id, { scroll: true, force: true, step: i >= 0 ? i : undefined });
+    }
     else if (EVT.has(id)) App.select("evt", id, { scroll: true, force: true });
     else return false;
     return true;

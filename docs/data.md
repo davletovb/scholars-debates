@@ -55,7 +55,7 @@ Add an entry to `DEBATES` in `src/data-debates.js` with:
 - `question`: a one-sentence summary of the dispute.
 - `text`: a short overview.
 - `positions`: short editorial summaries of each side (`name`, `text`, `who` and optional `notes`). The panel lists the scholars associated with each position.
-- `thread`: dated entries in chronological order (`y`, optional `c: true` for approximate years, `text`, `who`, `at`). Each entry names the places where it happened in `at`, which the globe uses to draw how the debate travelled.
+- `thread`: dated entries in chronological order (`y`, optional `c: true` for approximate years, `text`, `who`, `at`). Each entry names the places where it happened in `at`, which the globe uses to draw how the debate travelled. The entries are also the moments of the debate's story, which the panel steps through one at a time; the first place in `at` is where the story's route goes next. No two entries in a debate may share a year, since the year names the entry in its source key and in links such as `#created-quran/834`; `npm run check` enforces this.
 - `related`: ids of related debates.
 
 ### Scholar notes on a position
