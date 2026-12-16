@@ -74,6 +74,8 @@
       W = window.innerWidth; H = window.innerHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       const top = $(".top").getBoundingClientRect();
+      // the details panel opens below the header bar, whatever height the header wraps to
+      document.documentElement.style.setProperty("--top-h", Math.round(top.height) + "px");
       const band = $("#band").getBoundingClientRect();
       const panel = $("#panel");
       let x1 = W, y1 = band.top;
@@ -81,11 +83,17 @@
         const pr = panel.getBoundingClientRect();
         if (isNarrow()) y1 = Math.min(y1, pr.top); else x1 = pr.left;
       }
-      const y0 = Math.min(top.bottom + 8, y1 - 60);
-      frame = { fx: x1 / 2, fy: y0 + (y1 - y0) * 0.56, R0: Math.max(W, H) * 0.8, free: { x0: 0, y0, x1, y1 } };
-      // captions sit at the foot of the free map area
-      $("#maphint").style.bottom = (H - y1 + 14) + "px";
+      const y0 = Math.min(top.bottom + 2, y1 - 60);
+      // the caption box sits at the foot of the free map area; labels and fitted routes keep clear of it
+      const note = $("#mapnote");
+      note.style.bottom = (H - y1 + 12) + "px";
+      note.style.maxWidth = Math.max(160, x1 - 2 * note.offsetLeft) + "px";
+      const nr = note.getBoundingClientRect();
+      frame = { fx: x1 / 2, fy: y0 + (y1 - y0) * 0.56, R0: Math.max(W, H) * 0.8, free: { x0: 0, y0, x1, y1 },
+        note: nr.height > 2 ? [nr.left - 6, nr.top - 6, nr.right + 6, nr.bottom + 6] : null };
     }
+    // boxes that map labels must not overlap: the caption box, if one is showing
+    const reserved = () => (frame.note ? [frame.note] : []);
 
     // Place (lon, lat) at the focus point with the sphere centre below and to the left,
     // so the globe reads as a close-up with its horizon in the upper right.
@@ -152,7 +160,7 @@
         const p = proj([lon, lat]);
         const w = name.length * rs * 0.52 + 8;
         const box = [p[0] - w / 2, p[1] - rs * 0.7, p[0] + w / 2, p[1] + rs * 0.7];
-        if (box[3] > yMax || box[2] > frame.free.x1) continue;
+        if (box[3] > yMax || box[1] < frame.free.y0 + 2 || box[2] > frame.free.x1) continue;
         if (placed.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
         placed.push(box);
         ctx.save();
@@ -171,12 +179,12 @@
         ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 2 * Math.PI); ctx.fillStyle = "rgba(242,212,142,0.9)"; ctx.fill();
         ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(5,8,24,0.9)"; ctx.stroke();
       }
-      const placed = [];
+      const placed = reserved();
       for (const d of pts.slice().sort((a, b) => b.n - a.n).slice(0, 14)) {
         const p = proj([d.lon, d.lat]);
         const r = 2.5 + Math.sqrt(d.n) * 2.3;
         const box = [p[0] + r + 4, p[1] - 9, p[0] + r + 4 + d.label.length * 7.5, p[1] + 9];
-        if (box[3] > frame.free.y1 - 6 || box[2] > frame.free.x1 - 4) continue;
+        if (box[3] > frame.free.y1 - 6 || box[1] < frame.free.y0 + 2 || box[2] > frame.free.x1 - 4) continue;
         if (placed.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
         placed.push(box);
         haloText(d.label, p[0] + r + 5, p[1], "500 14px 'Alegreya Sans', system-ui, sans-serif", "#f3ead6", "left");
@@ -205,7 +213,7 @@
         }
       }
       // stops: markers first, so labels can avoid them
-      const placed = [];
+      const placed = reserved();
       for (const s of o.stops) { if (!visible([s.lon, s.lat], center)) continue; const p = proj([s.lon, s.lat]); placed.push([p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10]); }
       const own = (p) => (b) => Math.abs((b[0] + b[2]) / 2 - p[0]) < 0.5 && Math.abs((b[1] + b[3]) / 2 - p[1]) < 0.5;
       for (const s of o.stops) {
@@ -223,7 +231,7 @@
         let spot = null;
         for (const t of tries) {
           const box = [t[0], t[1], t[0] + w, t[1] + h];
-          if (box[0] < 4 || box[2] > frame.free.x1 - 4 || box[1] < 4) continue;
+          if (box[0] < 4 || box[2] > frame.free.x1 - 4 || box[1] < frame.free.y0 + 4) continue;
           if (!placed.some((b) => !mine(b) && !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) { spot = t; placed.push(box); break; }
         }
         if (!spot) continue;
@@ -269,6 +277,7 @@
       const f = frame.free;
       // keep every stop above the timeline, where its marker and label can be read
       const box = [f.x0 + 50, f.y0 + 24, f.x1 - 70, f.y1 - 16];
+      const n = frame.note;
       for (let k = 1.25; k > 0.3; k *= 0.92) {
         const g = aim(c[0], c[1], k);
         let ok = true;
@@ -276,6 +285,8 @@
           if (!visible(p, g.center)) { ok = false; break; }
           const q = proj(p);
           if (q[0] < box[0] || q[0] > box[2] || q[1] < box[1] || q[1] > box[3]) { ok = false; break; }
+          // and far enough from the caption box that the stop's label still fits beside it
+          if (n && q[0] > n[0] - 16 && q[0] < n[2] + 16 && q[1] > n[1] - 26 && q[1] < n[3] + 12) { ok = false; break; }
         }
         if (ok) return { lon: c[0], lat: c[1], k };
       }
@@ -1185,25 +1196,22 @@
       if (state.sel && state.sel.kind === kind && state.sel.id === id && !opts.force) return;
       state.sel = { kind, id };
       if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
+      const f = kind === "fig" ? FIG.get(id) : null, d = kind === "deb" ? DEB.get(id) : null, e = kind === "evt" ? EVT.get(id) : null;
+      // the caption goes up before the globe lays out, so the route is fitted clear of it
+      setCaption(f ? `Places in the life of ${f.short}`
+        : d ? `Where the debate on ${d.title.charAt(0).toLowerCase() + d.title.slice(1)} was argued`
+        : `${e.title}, ${e.year}`);
       Panel.show(state.sel);
       Globe.relayout();
       TL.highlight();
       TL.focusEvent(kind === "evt" ? id : null);
-      $("#maphint").hidden = true;
-      const cap = $("#mapcap");
-      if (kind === "fig") {
-        const f = FIG.get(id);
-        cap.textContent = `Places in the life of ${f.short}`;
+      if (f) {
         Globe.show(route(f));
         if (opts.scroll) TL.scrollToFig(f, true);
-      } else if (kind === "deb") {
-        const d = DEB.get(id);
-        cap.textContent = `Where the debate on ${d.title.charAt(0).toLowerCase() + d.title.slice(1)} was argued`;
+      } else if (d) {
         Globe.show(debateRoute(d));
         if (opts.scroll) TL.scrollToYear(d.start + 60, true, 0);
       } else {
-        const e = EVT.get(id);
-        cap.textContent = `${e.title}, ${e.year}`;
         Globe.show(eventRoute(e));
         if (opts.scroll) TL.scrollToYear(e.year, true);
       }
@@ -1212,16 +1220,21 @@
       if (!state.sel) return;
       state.sel = null;
       history.replaceState(null, "", location.pathname + location.search);
+      setCaption("");
       Panel.hide();
       Globe.clearOverlay();
       Globe.relayout();
       TL.highlight();
       TL.focusEvent(null);
-      $("#mapcap").textContent = "";
-      $("#maphint").hidden = false;
       TL.idleUpdate();
     }
   };
+
+  // The map shows either the caption for the selection or, with nothing selected, the hint.
+  function setCaption(text) {
+    $("#mapcap").textContent = text;
+    $("#maphint").hidden = !!text;
+  }
 
   // ---------------------------------------------------------------- search
   const Search = (() => {
